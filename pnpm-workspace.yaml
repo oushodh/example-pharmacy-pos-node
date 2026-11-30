@@ -1,0 +1,2 @@
+minimumReleaseAgeExclude:
+  - '@oushodh/sdk@0.2.0'

@@ -1,0 +1,24 @@
+{
+  "name": "example-pharmacy-pos-node",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Oushodh API example (pharmacy-pos), Node.js and TypeScript. Not production software.",
+  "license": "MIT",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node --env-file-if-exists=.env src/cli.ts serve",
+    "check-changes": "node --env-file-if-exists=.env src/cli.ts check-changes",
+    "test": "node --test test/*.test.ts",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@oushodh/sdk": "0.2.0"
+  },
+  "devDependencies": {
+    "@types/node": "^24.19.4",
+    "typescript": "^7.0.2"
+  }
+}
