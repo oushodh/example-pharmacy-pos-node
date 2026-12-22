@@ -9,8 +9,8 @@ importers:
   .:
     dependencies:
       '@oushodh/sdk':
-        specifier: 0.2.0
-        version: 0.2.0
+        specifier: 0.5.1
+        version: 0.5.1
     devDependencies:
       '@types/node':
         specifier: ^24.19.4
@@ -21,8 +21,8 @@ importers:
 
 packages:
 
-  '@oushodh/sdk@0.2.0':
-    resolution: {integrity: sha512-G/CiOh30IvHaaJdKxr6sYGGBD1FPc/q5LsmLxzjPP2qe5Am/o6oeUpiw10EzCQ2zIF2bcQO/jef/G000RgCbRA==}
+  '@oushodh/sdk@0.5.1':
+    resolution: {integrity: sha512-rhjj7LZR6Jw2xIk9b/IT+vleLNsr8FrTwZjPJB5xGJd7jGDx1huMirwtMynn6Hn5yaHW9MCn3FFxoPqS29Nr3w==}
     engines: {node: '>=20'}
 
   '@types/node@24.19.4':
@@ -158,7 +158,7 @@ packages:
 
 snapshots:
 
-  '@oushodh/sdk@0.2.0': {}
+  '@oushodh/sdk@0.5.1': {}
 
   '@types/node@24.19.4':
     dependencies:

@@ -16,7 +16,7 @@ export async function checkChanges(db: Db, api: Api): Promise<string[]> {
     const ours = db.prepare("SELECT sku FROM items WHERE oushodh_uuid = ?");
     let cursor: string | undefined;
     do {
-      const page = await api.listMedicines({ updatedSince: row.checked_at, limit: 500, cursor });
+      const page = await api.listMedicines({ updatedSince: row.checked_at, limit: 10, cursor });
       for (const m of page.items) {
         const own = ours.get(m.uuid) as { sku: string } | undefined;
         if (own) flagged.add(own.sku);

@@ -8,7 +8,7 @@ import { createApp } from "../src/server.ts";
 
 const NAPA = "01a1ba6f-f4d6-7143-ac84-9376f520eef8";
 const OTHER = "00000000-0000-0000-0000-000000000000";
-const detail = { uuid: NAPA, id: "PH-1", product_name: "Napa 500 mg Tablet", generic_name: "Paracetamol", strength: "500 mg", dosage_form: "Tablet", manufacturer: "Beximco", prices: { currency: "BDT" } };
+const detail = { uuid: NAPA, id: "PH-1", product_name: "Napa 500 mg Tablet", generic_name: "Paracetamol", strength: "500 mg", dosage_form: "Tablet", manufacturer: { id: 1, name: "Beximco" }, prices: { currency: "BDT" } };
 
 let failing = false;
 const fake = {
@@ -23,8 +23,10 @@ const fake = {
   async meta() {
     return { client: "x", id_profile: "Pharmacy", medicines: 1, last_import: "2026-11-30T00:00:00Z" };
   },
-  async listMedicines() {
-    return { items: [{ uuid: NAPA }, { uuid: OTHER }], next: null, total: 2 };
+  // Two short pages: only `next` says where the list ends.
+  async listMedicines(p: { limit?: number; cursor?: string }) {
+    assert.equal(p.limit, 10);
+    return p.cursor ? { items: [{ uuid: NAPA }], next: null, total: 2 } : { items: [{ uuid: OTHER }], next: "p2", total: 2 };
   },
 } as unknown as Api;
 
@@ -36,15 +38,17 @@ before(() => new Promise<void>((ok) => server.listen(0, "127.0.0.1", () => ((bas
 after(() => server.close());
 
 test("search marks stocked rows with their SKU and rejects short queries", async () => {
-  const body = (await (await fetch(`${base}/search?q=napa`)).json()) as { items: { stocked: boolean; sku: string | null }[] };
+  const body = (await (await fetch(`${base}/search?q=napa`)).json()) as { items: { stocked: boolean; sku: string | null; manufacturer: string }[] };
+  assert.equal(body.items[0]!.manufacturer, "Beximco");
   assert.deepEqual(body.items.map((i) => [i.stocked, i.sku]), [[true, "1001"], [false, null]]);
   assert.equal((await fetch(`${base}/search?q=n`)).status, 400);
 });
 
 test("item shows live details, and falls back to our record on an API error", async () => {
-  const ok = (await (await fetch(`${base}/items/1001`)).json()) as { live: boolean; details: { generic_name: string } };
+  const ok = (await (await fetch(`${base}/items/1001`)).json()) as { live: boolean; details: { generic_name: string; manufacturer: string } };
   assert.equal(ok.live, true);
   assert.equal(ok.details.generic_name, "Paracetamol");
+  assert.equal(ok.details.manufacturer, "Beximco");
 
   failing = true;
   const res = await fetch(`${base}/items/1001`);
