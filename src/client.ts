@@ -9,7 +9,7 @@ export interface Api {
   listMedicines(params: { limit?: number; cursor?: string; updatedSince?: string }): Promise<Page>;
 }
 
-/** The key comes from OUSHODH_API_KEY. The SDK retries 429 (with Retry-After), 5xx and network errors itself. */
+/** The key comes from OUSHODH_API_KEY. The SDK retries 429 rate_limited (with Retry-After), 5xx and network errors itself. */
 export function createClient(): Oushodh {
   return new Oushodh({ baseUrl: process.env.OUSHODH_BASE_URL || undefined, maxRetries: 2, timeout: 8_000 });
 }

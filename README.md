@@ -13,8 +13,8 @@ screen opens. It is an example, not production software.
 - **Read details live.** `GET /items/:sku` calls Get a medicine by `uuid` each time.
 - **No bulk collection.** Only `check-changes` uses `updated_since`, and it keeps only the uuids already in `items`.
 - **Errors.** If the API fails or times out, `/items/:sku` returns your own record with `live: false` and logs the
-  error. A sale never calls the API, so it is never stopped. The SDK retries `429` (waiting for `Retry-After`), `5xx`
-  and network errors itself.
+  error. A sale never calls the API, so it is never stopped. The SDK retries `429 rate_limited` (waiting for
+  `Retry-After`), `5xx` and network errors itself. A used-up daily or monthly limit is not retried.
 
 ## Setup
 
@@ -66,6 +66,9 @@ It calls `meta()`, then asks for medicines changed since the last check, keeps o
 the SKUs a person should review. It stores nothing from the answers except the check time (table `checks`). The
 first run only records a starting time. A SKU can be listed again on the next run if its medicine changed at the same
 second as the saved time.
+
+The API gives 10 medicines a page, and each page is one request. A free or test key can read 20 such pages a day after
+the first. If more changed, the check stops with an error and does not save the time.
 
 ## Test and check
 

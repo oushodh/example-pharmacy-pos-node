@@ -39,7 +39,7 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
             product_name: m.product_name,
             strength: m.strength,
             dosage_form: m.dosage_form,
-            manufacturer: m.manufacturer,
+            manufacturer: m.manufacturer?.name ?? null,
             stocked: own !== undefined,
             sku: own?.sku ?? null,
           };
@@ -66,7 +66,7 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
           generic_name: m.generic_name,
           strength: m.strength,
           dosage_form: m.dosage_form,
-          manufacturer: m.manufacturer,
+          manufacturer: m.manufacturer?.name ?? null,
           prices: m.prices,
         },
       });
