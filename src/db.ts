@@ -2,6 +2,14 @@ import { DatabaseSync } from "node:sqlite";
 
 export type Db = DatabaseSync;
 
+export interface Item {
+  sku: string;
+  name: string;
+  price: number;
+  stock: number;
+  oushodh_uuid: string | null;
+}
+
 export function openDb(path: string): Db {
   const db = new DatabaseSync(path);
   db.exec(`
@@ -33,8 +41,7 @@ export function openDb(path: string): Db {
   return db;
 }
 
-// Your own names, prices and stock. The uuids are from the migration example's expected output
-// (data/stock-list-matched.example.csv there). SKU 9001 is not mapped yet.
+// SKU 9001 is not a medicine, so it has no uuid.
 const SEED: [string, string, number, number, string | null][] = [
   ["1001", "Napa 500 mg tab", 1.2, 200, "01a1ba6f-f4d6-7143-ac84-9376f520eef8"],
   ["1007", "Seclo 20 mg cap", 7, 60, "01a1ba6f-f71d-74e9-9b5d-7078fe508a55"],

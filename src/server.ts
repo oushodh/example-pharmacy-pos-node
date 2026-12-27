@@ -1,32 +1,18 @@
-import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { createServer, type Server, type ServerResponse } from "node:http";
 import type { Api } from "./client.ts";
-import type { Db } from "./db.ts";
+import type { Db, Item } from "./db.ts";
+import { FILES, readBody, sameSite, send as sendFile, sendJson as send } from "./http.ts";
 
-interface Item {
-  sku: string;
-  name: string;
-  price: number;
-  stock: number;
-  oushodh_uuid: string | null;
-}
+const UUID = /^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i;
 
-const send = (res: ServerResponse, status: number, body: unknown) => {
-  res.writeHead(status, { "content-type": "application/json" });
-  res.end(JSON.stringify(body));
-};
-
-async function readJson(req: IncomingMessage): Promise<unknown> {
-  let raw = "";
-  for await (const chunk of req) raw += chunk;
-  return JSON.parse(raw || "null");
-}
-
-export function createApp(db: Db, api: Api, log: (line: string) => void = console.error): Server {
+/** api is null when there is no key. */
+export function createApp(db: Db, api: Api | null, log: (line: string) => void = console.error): Server {
   const bySku = db.prepare("SELECT * FROM items WHERE sku = ?");
   const byUuid = db.prepare("SELECT sku FROM items WHERE oushodh_uuid = ?");
 
   async function search(q: string, res: ServerResponse) {
-    if (q.trim().length < 2) return send(res, 400, { error: "q needs at least 2 characters" });
+    if (q.length < 3 || q.length > 100) return send(res, 400, { error: "Type 3 to 100 letters." });
+    if (!api) return send(res, 503, { error: "Search needs an API key. Set OUSHODH_API_KEY in .env, then start again." });
     try {
       const { items } = await api.search(q, { limit: 10 });
       // Rows are answered, not stored. Only "stocked" and the SKU come from our own table.
@@ -37,6 +23,7 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
             uuid: m.uuid,
             id: m.id,
             product_name: m.product_name,
+            generic_name: m.generic_name,
             strength: m.strength,
             dosage_form: m.dosage_form,
             manufacturer: m.manufacturer?.name ?? null,
@@ -47,17 +34,22 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
       });
     } catch (error) {
       log(`search failed: ${error}`);
-      return send(res, 502, { error: "Medicine search is unavailable. Look the item up by SKU." });
+      return send(res, 502, { error: "Search is not available right now. Pick the item from your stock." });
     }
   }
 
   async function item(sku: string, res: ServerResponse) {
     const row = bySku.get(sku) as Item | undefined;
     if (!row) return send(res, 404, { error: "No such SKU" });
-    if (!row.oushodh_uuid) return send(res, 200, { item: row, live: false, details: null });
+    if (!row.oushodh_uuid || !api) return send(res, 200, { item: row, live: false, details: null });
 
     try {
       const m = await api.getMedicine(row.oushodh_uuid);
+      // Two records were merged: the old uuid still works, but the returned one is the one to keep.
+      if (m.uuid !== row.oushodh_uuid) {
+        db.prepare("UPDATE items SET oushodh_uuid = ? WHERE sku = ?").run(m.uuid, sku);
+        row.oushodh_uuid = m.uuid;
+      }
       return send(res, 200, {
         item: row,
         live: true,
@@ -75,6 +67,25 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
       log(`details for ${sku} unavailable: ${error}`);
       return send(res, 200, { item: row, live: false, details: null });
     }
+  }
+
+  function addItem(body: unknown, res: ServerResponse) {
+    const b = (body ?? {}) as Record<string, unknown>;
+    const { sku, name, price, stock, oushodh_uuid = null } = b;
+    if (typeof sku !== "string" || !/^[A-Za-z0-9][A-Za-z0-9._-]{0,39}$/.test(sku)) {
+      return send(res, 400, { error: "The SKU needs 1 to 40 letters, numbers, dots, dashes or underscores. Start with a letter or a number." });
+    }
+    if (typeof name !== "string" || !name.trim() || name.length > 120) return send(res, 400, { error: "Write a name of 1 to 120 characters." });
+    if (typeof price !== "number" || !(price >= 0 && price < 1e7)) return send(res, 400, { error: "Write a price such as 12 or 12.50." });
+    if (!Number.isInteger(stock) || (stock as number) < 0) return send(res, 400, { error: "Stock is a whole number, 0 or more." });
+    if (oushodh_uuid !== null && (typeof oushodh_uuid !== "string" || !UUID.test(oushodh_uuid))) {
+      return send(res, 400, { error: "Pick a medicine from the list." });
+    }
+
+    const { changes } = db
+      .prepare("INSERT INTO items (sku, name, price, stock, oushodh_uuid) VALUES (?, ?, ?, ?, ?) ON CONFLICT (sku) DO NOTHING")
+      .run(sku, name.trim(), price, stock as number, oushodh_uuid);
+    return changes === 1 ? send(res, 201, { item: bySku.get(sku) }) : send(res, 409, { error: "Another item has this SKU." });
   }
 
   function sale(body: unknown, res: ServerResponse) {
@@ -120,16 +131,28 @@ export function createApp(db: Db, api: Api, log: (line: string) => void = consol
   }
 
   return createServer(async (req, res) => {
-    const url = new URL(req.url ?? "/", "http://localhost");
     try {
-      if (req.method === "GET" && url.pathname === "/search") return await search(url.searchParams.get("q") ?? "", res);
-      const m = /^\/items\/([^/]+)$/.exec(url.pathname);
-      if (req.method === "GET" && m) return await item(decodeURIComponent(m[1]!), res);
-      if (req.method === "POST" && url.pathname === "/sales") return sale(await readJson(req), res);
+      const url = new URL(req.url ?? "/", "http://localhost");
+
+      if (req.method === "GET") {
+        const file = FILES[url.pathname];
+        if (file) return sendFile(res, 200, file.type, file.body);
+        if (url.pathname === "/search") return await search((url.searchParams.get("q") ?? "").trim(), res);
+        if (url.pathname === "/items") return send(res, 200, { items: db.prepare("SELECT * FROM items ORDER BY name").all(), has_key: api !== null });
+        const m = /^\/items\/([^/]+)$/.exec(url.pathname);
+        if (m) return await item(decodeURIComponent(m[1]!), res);
+      }
+
+      if (req.method === "POST" && (url.pathname === "/items" || url.pathname === "/sales")) {
+        if (!sameSite(req)) return send(res, 403, { error: "This request came from another site." });
+        const body: unknown = JSON.parse((await readBody(req)) || "null");
+        return url.pathname === "/items" ? addItem(body, res) : sale(body, res);
+      }
+
       return send(res, 404, { error: "Not found" });
     } catch (error) {
       log(`request failed: ${error}`);
-      return send(res, error instanceof SyntaxError ? 400 : 500, { error: "Bad request" });
+      return send(res, 400, { error: "This request could not be read." });
     }
   });
 }

@@ -3,12 +3,13 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
-  "description": "Oushodh API example (pharmacy-pos), Node.js and TypeScript. Not production software.",
+  "description": "Starter: a pharmacy counter on Node.js that reads medicine details from the Oushodh API.",
   "license": "MIT",
   "engines": {
     "node": ">=22.18"
   },
   "scripts": {
+    "bootstrap": "pnpm install && node -e \"const fs=require('fs');fs.existsSync('.env')||fs.copyFileSync('.env.example','.env')\"",
     "start": "node --env-file-if-exists=.env src/cli.ts serve",
     "check-changes": "node --env-file-if-exists=.env src/cli.ts check-changes",
     "test": "node --test test/*.test.ts",
