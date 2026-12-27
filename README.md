@@ -5,7 +5,7 @@ read the medicine details from the Oushodh API when an item is opened.
 
 ## Start in 3 steps
 
-You need Node 22.18 or newer (24 is best) and pnpm.
+You need Node 22.18 or newer and pnpm. Node 22 prints a warning about its built-in SQLite; Node 24 does not.
 
 1. Get the code. This also installs the packages and makes your `.env` file.
 
